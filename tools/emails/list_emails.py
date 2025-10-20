@@ -41,7 +41,13 @@ class ListEmailsTool(BaseTool):
         }
 
         # Build filter conditions
+        # IMPORTANT: When using $orderby with $filter, fields in $orderby must also be in $filter
+        # and appear first in the filter string
         filters = []
+
+        # Add receivedDateTime filter first (required when using $orderby)
+        # Use a date far in the past to include all emails
+        filters.append("receivedDateTime ge 1900-01-01T00:00:00Z")
 
         if unread_only:
             filters.append("isRead eq false")
@@ -52,9 +58,8 @@ class ListEmailsTool(BaseTool):
             capitalized_type = inbox_type.capitalize()
             filters.append(f"inferenceClassification eq '{capitalized_type}'")
 
-        # Combine filters
-        if filters:
-            params["$filter"] = " and ".join(filters)
+        # Always use filter to satisfy Graph API requirements with $orderby
+        params["$filter"] = " and ".join(filters)
 
         # Call Graph API
         response = await ctx.client.get(
