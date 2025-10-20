@@ -47,8 +47,10 @@ class ListEmailsTool(BaseTool):
             filters.append("isRead eq false")
 
         # Add inbox type filter for inbox folder
+        # Graph API expects capitalized values: "Focused" or "Other"
         if folder == "inbox" and inbox_type:
-            filters.append(f"inferenceClassification eq '{inbox_type}'")
+            capitalized_type = inbox_type.capitalize()
+            filters.append(f"inferenceClassification eq '{capitalized_type}'")
 
         # Combine filters
         if filters:

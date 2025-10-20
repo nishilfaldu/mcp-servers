@@ -37,8 +37,10 @@ class EmptyInboxTool(BaseTool):
             params = {"$select": "id", "$top": batch_size}
 
             # Add inbox type filter for inbox folder
+            # Graph API expects capitalized values: "Focused" or "Other"
             if folder == "inbox" and inbox_type:
-                params["$filter"] = f"inferenceClassification eq '{inbox_type}'"
+                capitalized_type = inbox_type.capitalize()
+                params["$filter"] = f"inferenceClassification eq '{capitalized_type}'"
 
             # Get batch of messages
             response = await ctx.client.get(
