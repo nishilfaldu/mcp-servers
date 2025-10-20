@@ -21,20 +21,29 @@ class EmptyInboxTool(BaseTool):
 
         Args:
             ctx.args.folder: Folder to empty (default: junkemail)
+            ctx.args.inboxType: For inbox folder: "focused" or "other"
 
         Returns:
             Dictionary with deletion count and status
         """
         folder = ctx.args.get("folder", "junkemail")
+        inbox_type = ctx.args.get("inboxType")
         deleted_count = 0
         batch_size = 100
 
         # Paginate through all messages
         while True:
+            # Build params
+            params = {"$select": "id", "$top": batch_size}
+
+            # Add inbox type filter for inbox folder
+            if folder == "inbox" and inbox_type:
+                params["$filter"] = f"inferenceClassification eq '{inbox_type}'"
+
             # Get batch of messages
             response = await ctx.client.get(
                 f"/me/mailFolders/{folder}/messages",
-                params={"$select": "id", "$top": batch_size}
+                params=params
             )
 
             emails = response.get("value", [])
@@ -52,9 +61,10 @@ class EmptyInboxTool(BaseTool):
                     # Continue on error to delete as many as possible
                     pass
 
+        location = f"{folder} ({inbox_type})" if inbox_type else folder
         return {
             "success": True,
-            "message": f"Deleted {deleted_count} email(s) from {folder}",
+            "message": f"Deleted {deleted_count} email(s) from {location}",
             "deletedCount": deleted_count,
             "folder": folder,
         }
