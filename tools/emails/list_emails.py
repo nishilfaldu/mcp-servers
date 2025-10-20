@@ -23,6 +23,7 @@ class ListEmailsTool(BaseTool):
             ctx.args.folder: Folder name (inbox, sentitems, drafts, deleteditems, junkemail)
             ctx.args.maxResults: Maximum number of emails to return (default: 50)
             ctx.args.unreadOnly: Only return unread emails (default: false)
+            ctx.args.inboxType: For inbox folder: "focused" or "other" (default: focused)
 
         Returns:
             Dictionary with emails list and metadata
@@ -30,17 +31,28 @@ class ListEmailsTool(BaseTool):
         folder = ctx.args.get("folder", "inbox")
         max_results = ctx.args.get("maxResults", 50)
         unread_only = ctx.args.get("unreadOnly", False)
+        inbox_type = ctx.args.get("inboxType", "focused")
 
         # Build query parameters
         params = {
             "$top": max_results,
-            "$select": "id,subject,from,receivedDateTime,isRead,hasAttachments,bodyPreview",
+            "$select": "id,subject,from,receivedDateTime,isRead,hasAttachments,bodyPreview,inferenceClassification",
             "$orderby": "receivedDateTime desc",
         }
 
-        # Add filter for unread emails if specified
+        # Build filter conditions
+        filters = []
+
         if unread_only:
-            params["$filter"] = "isRead eq false"
+            filters.append("isRead eq false")
+
+        # Add inbox type filter for inbox folder
+        if folder == "inbox" and inbox_type:
+            filters.append(f"inferenceClassification eq '{inbox_type}'")
+
+        # Combine filters
+        if filters:
+            params["$filter"] = " and ".join(filters)
 
         # Call Graph API
         response = await ctx.client.get(

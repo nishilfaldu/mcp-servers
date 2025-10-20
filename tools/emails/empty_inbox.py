@@ -20,40 +20,41 @@ class EmptyInboxTool(BaseTool):
         Empty inbox by deleting all emails.
 
         Args:
-            ctx.args.onlyRead: Only delete read emails (default: false)
+            ctx.args.folder: Folder to empty (default: junkemail)
 
         Returns:
             Dictionary with deletion count and status
         """
-        only_read = ctx.args.get("onlyRead", False)
-
-        # Build query parameters
-        params = {
-            "$select": "id",
-        }
-
-        # Add filter for read emails if specified
-        if only_read:
-            params["$filter"] = "isRead eq true"
-
-        # Get all inbox messages
-        response = await ctx.client.get("/me/mailFolders/inbox/messages", params=params)
-
-        emails = response.get("value", [])
+        folder = ctx.args.get("folder", "junkemail")
         deleted_count = 0
+        batch_size = 100
 
-        # Delete each email
-        for email in emails:
-            try:
-                await ctx.client.delete(f"/me/messages/{email['id']}")
-                deleted_count += 1
-            except Exception as e:
-                # Continue on error to delete as many as possible
-                pass
+        # Paginate through all messages
+        while True:
+            # Get batch of messages
+            response = await ctx.client.get(
+                f"/me/mailFolders/{folder}/messages",
+                params={"$select": "id", "$top": batch_size}
+            )
+
+            emails = response.get("value", [])
+
+            # No more messages, done
+            if not emails:
+                break
+
+            # Delete each email in batch
+            for email in emails:
+                try:
+                    await ctx.client.delete(f"/me/messages/{email['id']}")
+                    deleted_count += 1
+                except Exception as e:
+                    # Continue on error to delete as many as possible
+                    pass
 
         return {
             "success": True,
-            "message": f"Deleted {deleted_count} email(s) from inbox",
+            "message": f"Deleted {deleted_count} email(s) from {folder}",
             "deletedCount": deleted_count,
-            "totalFound": len(emails),
+            "folder": folder,
         }
