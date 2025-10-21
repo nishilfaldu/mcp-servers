@@ -54,7 +54,7 @@ class GraphAPIClient:
 
     async def post(
         self, endpoint: str, data: Dict[str, Any]
-    ) -> Dict[str, Any]:
+    ) -> Optional[Dict[str, Any]]:
         """
         Send POST request to Graph API.
 
@@ -63,7 +63,7 @@ class GraphAPIClient:
             data: Request body
 
         Returns:
-            Response JSON data
+            Response JSON data, or None if response has no content
 
         Raises:
             OutlookAPIError: On API errors
@@ -74,6 +74,11 @@ class GraphAPIClient:
             try:
                 response = await client.post(url, headers=self.headers, json=data)
                 response.raise_for_status()
+
+                # Some endpoints (like sendMail) return 202 with empty body
+                if response.status_code == 202 or not response.content:
+                    return None
+
                 return response.json()
             except httpx.HTTPStatusError as e:
                 await self._handle_error(e)
