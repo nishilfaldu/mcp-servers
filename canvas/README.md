@@ -1,96 +1,79 @@
-# Canvas MCP Worker
+# Canvas MCP Server
 
-**Version 2.0** - Restructured for maintainability and comprehensive data responses.
+[![Python](https://img.shields.io/badge/Python-3.11+-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-009688?style=flat-square&logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
+[![Pydantic](https://img.shields.io/badge/Pydantic-E92063?style=flat-square&logo=pydantic&logoColor=white)](https://docs.pydantic.dev/)
 
-A FastAPI-based HTTP API for Canvas LMS integration, deployed as a Vercel serverless function. Provides student-focused tools that return comprehensive JSON responses for better AI/LLM context.
+A FastAPI server that exposes the [Canvas LMS](https://www.instructure.com/canvas)
+REST API as a set of LLM-callable tools. It returns comprehensive structured JSON
+(40+ fields per course) rather than pre-formatted text, so a model has the full
+context to answer questions about courses, assignments, quizzes, and discussions.
 
-## 🎯 Key Features
+This is the most built-out of the three servers in this repo — it's where the
+shared tool/registry pattern (see the [repo README](../README.md)) started.
 
-- **Comprehensive JSON Responses**: Returns 40+ fields per course instead of formatted text
-- **Modular Architecture**: Easy to extend with new tools
-- **Type-Safe**: Full Pydantic validation for requests and responses
-- **Auto-Discovery**: Tools are automatically registered via decorators
-- **Proper Error Handling**: Detailed Canvas API error messages
-- **Student-Focused**: All tools designed for student use cases
+## Tools
 
-## 🚀 Quick Start
+| Category | Tool | What it returns |
+|----------|------|-----------------|
+| **Courses** | `list_courses` | All of a user's courses, each with 40+ fields |
+| | `get_course` | A single course in full detail |
+| | `get_course_progress` | Module/requirement completion for a course |
+| | `get_course_users` | Users (classmates, teachers) in a course |
+| | `preview_html` | Render Canvas-flavored HTML with course context |
+| **Assignments** | `list_assignments` | Assignments for a course |
+| | `get_assignment` | A single assignment in detail |
+| | `get_assignment_submission` | A submission, with score and feedback |
+| **Quizzes** | `list_quizzes` | Quizzes for a course |
+| | `get_quiz` | A single quiz |
+| | `list_quiz_submissions` | Submissions for a quiz |
+| | `get_quiz_submission` | A single quiz submission |
+| **Discussions** | `list_discussion_topics` | Discussion topics for a course |
+| | `get_discussion_topic` | A single topic |
+| | `list_discussion_entries` | Entries within a topic |
+| | `list_entry_replies` | Replies to a discussion entry |
+| **Announcements** | `list_announcements` | Announcements for a course |
+| **Enrollments** | `list_enrollments` | Enrollments for a course |
 
-### Deploy to Vercel
-
-1. Fork/clone this repository
-2. Connect to Vercel
-3. Deploy (zero configuration needed)
-4. Use the deployed URL in your application
-
-### Local Development
+## Setup
 
 ```bash
-# Install dependencies
 pip install -r requirements.txt
-
-# Run with uvicorn
-uvicorn main:app --reload
-
-# Test the API
-curl http://localhost:8000/tools
+cp .env.example .env   # fill in your Canvas API token and URL
 ```
 
-## 📁 Project Structure
+Canvas credentials can be passed per request (see below) or set in `.env` for
+local development. A token is generated under Canvas → Account → Settings →
+*New Access Token*.
 
-```
-canvas-mcp-worker/
-├── main.py                      # FastAPI app with routes
-├── config.py                    # Configuration management
-├── requirements.txt             # Python dependencies
-├── api/
-│   ├── client.py                # Canvas API HTTP client
-│   ├── models.py                # Pydantic models for all data types
-│   └── exceptions.py            # Custom exception classes
-├── tools/
-│   ├── base.py                  # BaseTool abstract class
-│   ├── registry.py              # Tool auto-discovery system
-│   └── courses/                 # Course-related tools
-│       ├── list_courses.py      # List all courses
-│       ├── get_course.py        # Get single course details
-│       ├── get_course_progress.py # Get course progress
-│       ├── get_course_users.py  # List course users
-│       └── preview_html.py      # Preview HTML content
-└── utils/
-    └── canvas_params.py         # Helper for building Canvas API params
+## Running
+
+```bash
+uvicorn main:app --reload    # http://localhost:8000
 ```
 
-## 🛠️ Available Tools
+## API
 
-### Course Tools
+| Endpoint | Purpose |
+|----------|---------|
+| `GET /tools` | List all registered tools with metadata |
+| `POST /tools/call` | Execute a tool |
+| `GET /health` | Health check |
 
-| Tool Name | Description | Returns |
-|-----------|-------------|---------|
-| `list_courses` | List all user's courses | Array of courses with 40+ fields each |
-| `get_course` | Get single course details | Complete course object |
-| `get_course_progress` | Get student's course progress | Progress tracking data |
-| `get_course_users` | List users in course | Array of users/classmates |
-| `preview_html` | Preview HTML with course context | Rendered HTML |
+Tokens are passed per request, so the server stays stateless:
 
-## 📡 API Endpoints
-
-### `POST /tools/call`
-
-Execute a Canvas tool.
-
-**Request:**
 ```json
+POST /tools/call
 {
   "tool": "list_courses",
-  "args": {
-    "enrollmentState": "active",
-    "perPage": 100
-  },
-  "canvasApiUrl": "https://canvas.example.com",
+  "args": { "enrollmentState": "active", "perPage": 100 },
+  "canvasApiUrl": "https://canvas.example.edu",
   "canvasApiToken": "your-api-token"
 }
 ```
 
-**Response:**
+A successful response wraps the Canvas payload:
+
 ```json
 {
   "result": {
@@ -99,29 +82,9 @@ Execute a Canvas tool.
         "id": 12345,
         "name": "Introduction to Psychology",
         "course_code": "PSY 101",
-        "workflow_state": "available",
-        "start_at": "2025-01-15T00:00:00Z",
-        "end_at": "2025-05-15T23:59:59Z",
-        "syllabus_body": "<p>Course syllabus...</p>",
-        "term": {
-          "id": 1,
-          "name": "Spring 2025"
-        },
         "enrollments": [
-          {
-            "type": "StudentEnrollment",
-            "computed_current_score": 87.5,
-            "computed_current_grade": "B+"
-          }
-        ],
-        "course_progress": {
-          "requirement_count": 12,
-          "requirement_completed_count": 8
-        },
-        "permissions": {
-          "create_discussion_topic": true
-        }
-        // ... 30+ more fields
+          { "computed_current_score": 87.5, "computed_current_grade": "B+" }
+        ]
       }
     ],
     "total": 5
@@ -130,152 +93,45 @@ Execute a Canvas tool.
 }
 ```
 
-### `GET /tools`
+## Adding a tool
 
-List all available tools with metadata.
-
-### `GET /health`
-
-Health check endpoint.
-
-### `GET /debug/tools/{tool_name}` (Development)
-
-Get detailed information about a specific tool.
-
-### `GET /debug/registry` (Development)
-
-View the complete tool registry.
-
-## 🔧 Adding New Tools
-
-1. Create a new file in `tools/courses/` (or a new category folder)
-2. Inherit from `BaseTool`
-3. Use the `@register_tool` decorator
-4. Implement `execute()` method
-
-**Example:**
+1. Create a file under `tools/<category>/`.
+2. Subclass `BaseTool`, set `name`, `description`, `category`, and implement `execute()`.
+3. Decorate it with `@register_tool` — discovery and routing are automatic.
 
 ```python
 from tools.base import BaseTool, ToolContext
 from tools.registry import register_tool
 
 @register_tool
-class MyNewTool(BaseTool):
-    name = "my_new_tool"
+class MyTool(BaseTool):
+    name = "my_tool"
     description = "What this tool does"
     category = "courses"
 
     async def execute(self, ctx: ToolContext) -> dict:
-        # Access Canvas API via ctx.client
         data = await ctx.client.get("/some/endpoint")
         return {"data": data}
 ```
 
-Tools are automatically discovered and registered on import!
+## Project layout
 
-## 📊 Data Philosophy
-
-**Old Approach (v1):**
-```python
-return "Your Active Courses:\n\n• MATH 101: Calculus\n  Course ID: 12345"
-```
-❌ LLM has to parse text
-❌ Missing 95% of available data
-❌ No structured information
-
-**New Approach (v2):**
-```json
-{
-  "courses": [{
-    "id": 12345,
-    "name": "Calculus I",
-    "course_code": "MATH 101",
-    "workflow_state": "available",
-    "syllabus_body": "<p>Full syllabus...</p>",
-    "enrollments": [{
-      "computed_current_score": 87.5,
-      "computed_current_grade": "B+"
-    }],
-    "course_progress": {
-      "requirement_count": 12,
-      "requirement_completed_count": 8
-    }
-    // ... 35+ more fields
-  }]
-}
-```
-✅ Structured JSON
-✅ Comprehensive data (40+ fields)
-✅ LLM can answer complex questions
-
-## 🔐 Security
-
-- API tokens are passed per-request (not stored)
-- All Canvas API calls use Bearer token authentication
-- Proper error handling prevents token leakage
-- CORS enabled for cross-origin requests
-
-## 🐛 Error Handling
-
-The API provides detailed error responses:
-
-```json
-{
-  "result": null,
-  "error": "Canvas API Error [401]: Authentication failed. Invalid or expired Canvas API token."
-}
+```text
+canvas/
+  main.py                FastAPI app and routes
+  config.py              Configuration
+  api/
+    client.py            Canvas API HTTP client (httpx)
+    models.py            Pydantic models
+    exceptions.py        Typed Canvas API errors
+  tools/
+    base.py              BaseTool abstract class
+    registry.py          Decorator-based tool discovery
+    courses/ ...         Tools grouped by category
+  utils/
+    canvas_params.py     Builders for Canvas `include[]` query params
 ```
 
-Error types:
-- **401**: Authentication failed (invalid token)
-- **404**: Resource not found
-- **400/422**: Validation error (invalid parameters)
-- **429**: Rate limit exceeded
-- **500+**: Canvas server error
+## License
 
-## 📦 Dependencies
-
-- **fastapi**: Modern web framework
-- **httpx**: Async HTTP client for Canvas API
-- **pydantic**: Data validation and settings
-- **python-dateutil**: Date/time parsing
-
-## 🚀 Deployment
-
-### Vercel (Recommended)
-
-1. Connect your Git repository to Vercel
-2. Vercel auto-detects the FastAPI app
-3. Deploy with zero configuration
-4. Get your deployment URL
-
-### Environment Variables (Optional)
-
-```bash
-DEFAULT_PER_PAGE=100        # Default pagination size
-MAX_PER_PAGE=100            # Maximum pagination size
-REQUEST_TIMEOUT=30          # HTTP timeout in seconds
-ENABLE_CACHING=false        # Enable response caching
-ENABLE_DEBUG=false          # Enable debug logging
-```
-
-## 📖 Canvas API Documentation
-
-- [Canvas API Documentation](https://canvas.instructure.com/doc/api/)
-- [Courses API](https://canvas.instructure.com/doc/api/courses.html)
-
-## 🤝 Contributing
-
-1. Fork the repository
-2. Create a feature branch
-3. Add your tool in `tools/courses/` or create a new category
-4. Test locally with `uvicorn main:app --reload`
-5. Submit a pull request
-
-## 📝 License
-
-MIT License - feel free to use in your projects!
-
-## 🙏 Credits
-
-Built for comprehensive Canvas LMS integration with AI assistants and LLMs.
+MIT (see `LICENSE`).
